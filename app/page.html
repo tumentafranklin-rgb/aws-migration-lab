@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Travel bookings</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 16px/1.4 system-ui, sans-serif; background: #eef3f6; color: #12303f; padding: 32px 20px; }
+  main { max-width: 1080px; margin: auto; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  h1 { font-size: 30px; }
+  .badge { padding: 8px 14px; border-radius: 6px; background: #12303f; color: #fff; font-weight: 600; }
+  .totals { display: flex; flex-wrap: wrap; gap: 36px; margin: 22px 0; }
+  .totals b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; }
+  form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  label { font-size: 14px; flex: 1 1 170px; }
+  input, button { font: inherit; width: 100%; padding: 10px 12px; border: 1px solid #8ba3b0; border-radius: 6px; margin-top: 4px; background: #fff; }
+  button { flex: 0 1 150px; background: #0b7285; border-color: #0b7285; color: #fff; font-weight: 600; cursor: pointer; }
+  button:disabled { background: #75868f; border-color: #75868f; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid #f2a33a; outline-offset: 2px; }
+  #message { min-height: 24px; margin: 10px 0 16px; font-weight: 600; }
+  #tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(480px, 100%), 1fr)); gap: 16px; padding: 0; list-style: none; }
+  .ticket { display: flex; background: #fff; border-radius: 10px; overflow: hidden; }
+  .trip { flex: 1; min-width: 0; padding: 16px 20px; }
+  .trip strong { display: block; font-size: 26px; overflow-wrap: anywhere; }
+  .stub { width: 150px; padding: 16px; border-left: 3px dashed #eef3f6; background: #f2a33a; }
+  .stub strong { display: block; font-size: 20px; }
+  .new { animation: arrive .6s ease-out; }
+  .new .stub { background: #7bd3a5; }
+  @keyframes arrive { from { transform: translateY(-18px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .new { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Travel bookings</h1><span class="badge" id="place">Connecting</span></header>
+  <div class="totals">
+    <div><b id="count">0</b>bookings</div>
+    <div><b id="sales">$0.00</b>sales</div>
+    <div><b id="commission">$0.00</b>commission</div>
+  </div>
+  <form id="form">
+    <label>Traveler<input name="traveler" required maxlength="60"></label>
+    <label>Destination<input name="destination" required maxlength="60"></label>
+    <label>Price in dollars<input name="price" type="number" min="1" max="999999" step="0.01" required></label>
+    <button id="book">Book trip</button>
+  </form>
+  <p id="message" role="status"></p>
+  <ul id="tickets"></ul>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const money = value => Number(value).toLocaleString("en-US", { style: "currency", currency: "USD" });
+let newest = null;
+
+function add(parent, tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  parent.append(node);
+  return node;
+}
+
+function draw(tickets) {
+  const latest = tickets.length ? tickets[0].id : 0;
+  if (latest === newest) return;
+  const list = el("tickets");
+  list.replaceChildren();
+  for (const t of tickets) {
+    const ticket = add(list, "li", "", "ticket" + (newest !== null && t.id > newest ? " new" : ""));
+    const trip = add(ticket, "div", "", "trip");
+    add(trip, "span", "Flying to");
+    add(trip, "strong", t.destination);
+    add(trip, "span", t.traveler);
+    const stub = add(ticket, "div", "", "stub");
+    add(stub, "span", "Ticket " + t.id);
+    add(stub, "strong", money(t.price));
+  }
+  newest = latest;
+}
+
+async function refresh() {
+  try {
+    const [report, tickets] = await Promise.all(["/", "/tickets"].map(async url => {
+      const answer = await fetch(url);
+      if (!answer.ok) throw new Error(url);
+      return answer.json();
+    }));
+    el("place").textContent = "Running on: " + report.running_in + (report.read_only ? " (closed)" : " (open)");
+    el("count").textContent = report.bookings.toLocaleString("en-US");
+    el("sales").textContent = money(report.sales);
+    el("commission").textContent = money(report.commission);
+    el("book").disabled = report.read_only;
+    el("book").textContent = report.read_only ? "Closed" : "Book trip";
+    draw(tickets);
+  } catch {
+    el("place").textContent = "Not connected";
+  }
+}
+
+el("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    const answer = await fetch("/bookings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(new FormData(el("form")))),
+    });
+    const result = await answer.json();
+    el("message").textContent = answer.ok ? "Booked. Ticket " + result.id + " is ready." : result.error;
+    if (answer.ok) el("form").reset();
+  } catch {
+    el("message").textContent = "The booking was not saved. Please try again.";
+  }
+  refresh();
+});
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
