@@ -76,8 +76,19 @@ scripts/move.sh final
 terraform -chdir=aws destroy
 ```
 
+## Container image
+
+GitHub Actions builds the app image, tests it, scans it, and publishes that same image. It stops if the scan finds a high or critical problem that has a fix.
+
+```bash
+docker pull ghcr.io/tumentafranklin-rgb/aws-migration-lab:latest
+```
+
+The first scan found five high-severity problems in pip. The finished app does not need pip, so I removed it from the image.
+
 ## Limits
 
+- The move script still builds the image on the AWS server. A real system should run the published image instead.
 - This is a small lab with about 500 bookings. A large database would need a longer closed time, or live replication.
 - The app uses the main database user. A real system should have its own user with fewer rights.
 - There is one server and one database, so there is no automatic failover.
